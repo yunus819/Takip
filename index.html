@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Borç Takip">
+  <meta name="theme-color" content="#0F172A">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <title>Borç Takip</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:        #0F172A;
+      --bg2:       #1E293B;
+      --bg3:       #293548;
+      --border:    #334155;
+      --text:      #F1F5F9;
+      --muted:     #94A3B8;
+      --accent:    #38BDF8;
+      --red:       #F87171;
+      --green:     #4ADE80;
+      --yellow:    #FBBF24;
+      --radius:    14px;
+      --radius-sm: 8px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; overflow: hidden; }
+
+    /* ── Layout ── */
+    #app { height: 100dvh; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+    .screen { position: absolute; inset: 0; background: var(--bg); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .28s cubic-bezier(.4,0,.2,1); will-change: transform; overflow: hidden; }
+    .screen.active { transform: translateX(0); }
+    .screen.left { transform: translateX(-30%); }
+
+    /* ── Header ── */
+    .header {
+      padding: env(safe-area-inset-top, 44px) 18px 14px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      position: relative;
+    }
+    .header-inner { display: flex; align-items: center; gap: 10px; }
+    .header h1 { font-size: 17px; font-weight: 600; flex: 1; letter-spacing: -.3px; }
+    .back-btn { background: none; border: none; color: var(--accent); font-size: 15px; font-family: inherit; font-weight: 500; cursor: pointer; padding: 4px 0; display: flex; align-items: center; gap: 4px; }
+    .back-btn svg { width: 18px; height: 18px; }
+
+    /* ── Scrollable body ── */
+    .body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 18px; padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 16px); }
+
+    /* ── Summary cards ── */
+    .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+    .sum-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+    .sum-label { font-size: 11px; color: var(--muted); letter-spacing: .5px; text-transform: uppercase; margin-bottom: 6px; }
+    .sum-val { font-size: 22px; font-weight: 600; font-family: 'DM Mono', monospace; }
+    .sum-val.red { color: var(--red); }
+    .sum-val.blue { color: var(--accent); }
+
+    /* ── Search ── */
+    .search-wrap { position: relative; margin-bottom: 16px; }
+    .search-wrap svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+    .search-input { width: 100%; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font-family: inherit; font-size: 14px; padding: 10px 12px 10px 36px; outline: none; }
+    .search-input:focus { border-color: var(--accent); }
+    .search-input::placeholder { color: var(--muted); }
+
+    /* ── Customer list ── */
+    .cust-list { display: flex; flex-direction: column; gap: 8px; }
+    .cust-card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px; display: flex; align-items: center; gap: 12px; cursor: pointer;
+      transition: border-color .15s, background .15s; active: background var(--bg3);
+    }
+    .cust-card:active { background: var(--bg3); border-color: var(--accent); }
+    .avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--bg3); border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; color: var(--accent); flex-shrink: 0; }
+    .cust-info { flex: 1; min-width: 0; }
+    .cust-name { font-weight: 500; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cust-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .cust-bal { text-align: right; flex-shrink: 0; }
+    .bal-amt { font-size: 14px; font-weight: 600; font-family: 'DM Mono', monospace; }
+    .bal-amt.red { color: var(--red); }
+    .bal-amt.green { color: var(--green); }
+    .bal-amt.muted { color: var(--muted); }
+    .bal-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; text-align: right; }
+    .chevron { color: var(--muted); width: 16px; height: 16px; flex-shrink: 0; }
+
+    /* ── FAB ── */
+    .fab {
+      position: fixed; right: 20px; bottom: calc(env(safe-area-inset-bottom, 20px) + 20px);
+      width: 52px; height: 52px; border-radius: 50%; background: var(--accent); border: none;
+      color: #0F172A; font-size: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 20px rgba(56,189,248,.4); transition: transform .15s;
+    }
+    .fab:active { transform: scale(.92); }
+
+    /* ── Form ── */
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 12px; color: var(--muted); letter-spacing: .4px; text-transform: uppercase; margin-bottom: 7px; }
+    .form-group input { width: 100%; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font-family: inherit; font-size: 15px; padding: 12px 14px; outline: none; }
+    .form-group input:focus { border-color: var(--accent); }
+    .form-group input::placeholder { color: var(--muted); }
+    .btn-primary { width: 100%; background: var(--accent); border: none; border-radius: var(--radius-sm); color: #0F172A; font-family: inherit; font-size: 15px; font-weight: 600; padding: 14px; cursor: pointer; transition: opacity .15s; }
+    .btn-primary:active { opacity: .8; }
+
+    /* ── Detail header ── */
+    .detail-header { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 18px; text-align: center; }
+    .detail-avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--bg3); border: 2px solid var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; color: var(--accent); margin: 0 auto 10px; }
+    .detail-name { font-size: 18px; font-weight: 600; }
+    .detail-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .detail-bal-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-top: 14px; margin-bottom: 4px; }
+    .detail-bal-val { font-size: 32px; font-weight: 600; font-family: 'DM Mono', monospace; }
+    .detail-bal-val.red { color: var(--red); }
+    .detail-bal-val.green { color: var(--green); }
+    .detail-bal-val.muted { color: var(--muted); }
+
+    /* ── Action row ── */
+    .action-row { display: flex; gap: 8px; margin-bottom: 18px; }
+    .action-btn { flex: 1; border-radius: var(--radius-sm); border: 1.5px solid; font-family: inherit; font-size: 13px; font-weight: 500; padding: 10px; cursor: pointer; background: transparent; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background .15s; }
+    .action-btn svg { width: 15px; height: 15px; }
+    .action-btn.del { border-color: var(--red); color: var(--red); }
+    .action-btn.del:active { background: rgba(248,113,113,.1); }
+    .action-btn.pdf { border-color: var(--accent); color: var(--accent); }
+    .action-btn.pdf:active { background: rgba(56,189,248,.1); }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px; gap: 4px; margin-bottom: 18px; }
+    .tab { flex: 1; padding: 9px; text-align: center; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; background: transparent; border: none; color: var(--muted); font-family: inherit; transition: background .15s, color .15s; }
+    .tab.active.borc { background: rgba(248,113,113,.15); color: var(--red); }
+    .tab.active.tahsilat { background: rgba(74,222,128,.15); color: var(--green); }
+
+    /* ── Transaction list ── */
+    .tx-section-title { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 10px; }
+    .tx-list { display: flex; flex-direction: column; gap: 6px; }
+    .tx-item { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; display: flex; align-items: center; gap: 10px; }
+    .tx-icon { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 14px; }
+    .tx-icon.borc { background: rgba(248,113,113,.15); }
+    .tx-icon.tahsilat { background: rgba(74,222,128,.15); }
+    .tx-body { flex: 1; min-width: 0; }
+    .tx-desc { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tx-date { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .tx-amt { font-size: 14px; font-weight: 600; font-family: 'DM Mono', monospace; flex-shrink: 0; }
+    .tx-amt.borc { color: var(--red); }
+    .tx-amt.tahsilat { color: var(--green); }
+
+    /* ── Empty states ── */
+    .empty { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 14px; }
+    .empty-icon { font-size: 36px; margin-bottom: 10px; }
+
+    /* ── Install banner ── */
+    #install-banner {
+      position: fixed; bottom: calc(env(safe-area-inset-bottom,0px) + 80px); left: 16px; right: 16px;
+      background: var(--bg2); border: 1px solid var(--accent); border-radius: var(--radius);
+      padding: 14px; display: none; z-index: 100; box-shadow: 0 4px 24px rgba(0,0,0,.5);
+    }
+    #install-banner p { font-size: 13px; color: var(--text); margin-bottom: 10px; line-height: 1.4; }
+    #install-banner .banner-btns { display: flex; gap: 8px; }
+    #install-banner button { flex: 1; padding: 8px; border-radius: var(--radius-sm); border: none; font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+    #install-banner .install-ok { background: var(--accent); color: #0F172A; }
+    #install-banner .install-no { background: var(--bg3); color: var(--muted); }
+
+    /* ── All PDF btn ── */
+    .all-pdf-btn { display: flex; align-items: center; gap: 6px; background: transparent; border: 1.5px solid var(--accent); border-radius: var(--radius-sm); color: var(--accent); font-family: inherit; font-size: 13px; font-weight: 500; padding: 8px 12px; cursor: pointer; transition: background .15s; flex-shrink: 0; }
+    .all-pdf-btn:active { background: rgba(56,189,248,.1); }
+    .all-pdf-btn svg { width: 15px; height: 15px; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HOME -->
+  <div id="screen-home" class="screen active">
+    <div class="header">
+      <div class="header-inner">
+        <h1>💼 Borç Takip</h1>
+        <button class="all-pdf-btn" onclick="exportAllPdf()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="12" x2="12" y2="18"/><polyline points="9 15 12 18 15 15"/></svg>
+          Tüm Ekstre
+        </button>
+      </div>
+    </div>
+    <div class="body">
+      <div class="summary">
+        <div class="sum-card">
+          <div class="sum-label">Toplam Alacak</div>
+          <div class="sum-val red" id="total-owed">₺0</div>
+        </div>
+        <div class="sum-card">
+          <div class="sum-label">Müşteri</div>
+          <div class="sum-val blue" id="total-custs">0</div>
+        </div>
+      </div>
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="search-input" type="search" placeholder="Müşteri ara…" oninput="renderHome(this.value)">
+      </div>
+      <div class="cust-list" id="cust-list"></div>
+    </div>
+    <button class="fab" onclick="goTo('screen-add')">+</button>
+  </div>
+
+  <!-- ADD CUSTOMER -->
+  <div id="screen-add" class="screen">
+    <div class="header">
+      <div class="header-inner">
+        <button class="back-btn" onclick="goBack()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+          Geri
+        </button>
+        <h1>Yeni Müşteri</h1>
+      </div>
+    </div>
+    <div class="body">
+      <div class="form-group"><label>Ad Soyad *</label><input type="text" id="f-name" placeholder="Ahmet Yılmaz" autocomplete="off"></div>
+      <div class="form-group"><label>Telefon</label><input type="tel" id="f-phone" placeholder="0532 000 0000"></div>
+      <div class="form-group"><label>Firma / Not</label><input type="text" id="f-note" placeholder="Firma adı, açıklama…"></div>
+      <button class="btn-primary" onclick="addCustomer()">Kaydet</button>
+    </div>
+  </div>
+
+  <!-- DETAIL -->
+  <div id="screen-detail" class="screen">
+    <div class="header">
+      <div class="header-inner">
+        <button class="back-btn" onclick="goBack()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+          Geri
+        </button>
+        <h1 id="d-title">Müşteri</h1>
+      </div>
+    </div>
+    <div class="body">
+      <div class="detail-header">
+        <div class="detail-avatar" id="d-avatar"></div>
+        <div class="detail-name" id="d-name"></div>
+        <div class="detail-meta" id="d-meta"></div>
+        <div class="detail-bal-label">Toplam Alacak</div>
+        <div class="detail-bal-val" id="d-bal"></div>
+      </div>
+      <div class="action-row">
+        <button class="action-btn pdf" onclick="exportSinglePdf()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          PDF Ekstre
+        </button>
+        <button class="action-btn del" onclick="deleteCustomer()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+          Sil
+        </button>
+      </div>
+      <div class="tabs">
+        <button class="tab active borc" id="tab-borc" onclick="setTab('borc')">➕ Borç Ekle</button>
+        <button class="tab tahsilat" id="tab-tahsilat" onclick="setTab('tahsilat')">✅ Tahsilat</button>
+      </div>
+      <div class="form-group"><label>Tutar (₺)</label><input type="number" id="t-amount" placeholder="0.00" min="0" step="0.01" inputmode="decimal"></div>
+      <div class="form-group"><label>Açıklama</label><input type="text" id="t-desc" placeholder="Fatura no, hizmet…" autocomplete="off"></div>
+      <button class="btn-primary" id="tx-btn" onclick="addTx()" style="margin-bottom:24px">Borç Ekle</button>
+      <div class="tx-section-title">Hareketler</div>
+      <div class="tx-list" id="tx-list"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Install Banner -->
+<div id="install-banner">
+  <p>📱 Ana ekranınıza ekleyerek uygulama gibi kullanabilirsiniz!</p>
+  <div class="banner-btns">
+    <button class="install-ok" id="install-ok">Yükle</button>
+    <button class="install-no" onclick="document.getElementById('install-banner').style.display='none'">Kapat</button>
+  </div>
+</div>
+
+<script>
+// ── DB (IndexedDB for reliable storage) ──────────────────────────────
+const DB_NAME = 'BorcTakip', DB_VER = 1, STORE = 'customers';
+let db, customers = [];
+
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = e => e.target.result.createObjectStore(STORE, { keyPath: 'id' });
+    req.onsuccess = e => { db = e.target.result; res(); };
+    req.onerror = () => {
+      // fallback to localStorage
+      db = null; res();
+    };
+  });
+}
+
+function loadAll() {
+  if (!db) {
+    try { customers = JSON.parse(localStorage.getItem('btakip') || '[]'); } catch(e) { customers = []; }
+    return Promise.resolve();
+  }
+  return new Promise(res => {
+    const tx = db.transaction(STORE, 'readonly');
+    const req = tx.objectStore(STORE).getAll();
+    req.onsuccess = e => { customers = e.target.result || []; res(); };
+    req.onerror = () => { customers = []; res(); };
+  });
+}
+
+function saveAll() {
+  if (!db) {
+    try { localStorage.setItem('btakip', JSON.stringify(customers)); } catch(e) {}
+    return;
+  }
+  const tx = db.transaction(STORE, 'readwrite');
+  const store = tx.objectStore(STORE);
+  store.clear();
+  customers.forEach(c => store.put(c));
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────
+const fmt = n => '₺' + Math.abs(n).toLocaleString('tr-TR', { minimumFractionDigits:2, maximumFractionDigits:2 });
+const initials = s => s.trim().split(/\s+/).map(w=>w[0]).join('').substring(0,2).toUpperCase();
+const getBalance = c => (c.transactions||[]).reduce((s,t) => t.type==='borc' ? s+t.amount : s-t.amount, 0);
+const nowStr = () => {
+  const d = new Date();
+  return d.toLocaleDateString('tr-TR') + ' ' + d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+};
+
+// ── Navigation ────────────────────────────────────────────────────────
+let history = ['screen-home'];
+
+function goTo(id) {
+  const cur = history[history.length-1];
+  document.getElementById(cur).classList.add('left');
+  document.getElementById(cur).classList.remove('active');
+  document.getElementById(id).classList.add('active');
+  document.getElementById(id).classList.remove('left');
+  history.push(id);
+}
+
+function goBack() {
+  if (history.length <= 1) return;
+  const cur = history.pop();
+  const prev = history[history.length-1];
+  document.getElementById(cur).classList.remove('active');
+  document.getElementById(cur).classList.remove('left');
+  document.getElementById(cur).style.transform = '';
+  requestAnimationFrame(() => {
+    document.getElementById(cur).style.transform = 'translateX(100%)';
+  });
+  document.getElementById(prev).classList.remove('left');
+  document.getElementById(prev).classList.add('active');
+}
+
+// ── Render Home ────────────────────────────────────────────────────────
+function renderHome(filter = '') {
+  const total = customers.reduce((s,c) => s + getBalance(c), 0);
+  document.getElementById('total-owed').textContent = fmt(total);
+  document.getElementById('total-custs').textContent = customers.length;
+
+  const list = document.getElementById('cust-list');
+  const q = filter.toLowerCase();
+  const filtered = q ? customers.filter(c => c.name.toLowerCase().includes(q) || (c.note||'').toLowerCase().includes(q)) : customers;
+
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty"><div class="empty-icon">👤</div>${q ? 'Sonuç bulunamadı.' : 'Henüz müşteri eklenmedi.<br>Sağ alttaki + butonuna tıklayın.'}</div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(c => {
+    const bal = getBalance(c);
+    const balClass = bal > 0 ? 'red' : bal < 0 ? 'green' : 'muted';
+    const balTxt = bal > 0 ? fmt(bal) : bal < 0 ? fmt(bal) + ' fazla' : '₺0,00';
+    const balLbl = bal > 0 ? 'borçlu' : bal < 0 ? 'alacak' : 'kapalı';
+    return `<div class="cust-card" onclick="openDetail(${c.id})">
+      <div class="avatar">${initials(c.name)}</div>
+      <div class="cust-info">
+        <div class="cust-name">${c.name}</div>
+        <div class="cust-sub">${c.note || c.phone || '&nbsp;'}</div>
+      </div>
+      <div class="cust-bal">
+        <div class="bal-amt ${balClass}">${balTxt}</div>
+        <div class="bal-lbl">${balLbl}</div>
+      </div>
+      <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>`;
+  }).join('');
+}
+
+// ── Add Customer ────────────────────────────────────────────────────────
+function addCustomer() {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) { alert('Ad Soyad zorunludur.'); return; }
+  customers.push({ id: Date.now(), name, phone: document.getElementById('f-phone').value.trim(), note: document.getElementById('f-note').value.trim(), transactions: [] });
+  saveAll();
+  ['f-name','f-phone','f-note'].forEach(id => document.getElementById(id).value = '');
+  renderHome();
+  goBack();
+}
+
+// ── Detail ─────────────────────────────────────────────────────────────
+let activeId = null;
+let activeTab = 'borc';
+
+function openDetail(id) {
+  activeId = id; activeTab = 'borc';
+  setTab('borc', false);
+  renderDetail();
+  goTo('screen-detail');
+}
+
+function renderDetail() {
+  const c = customers.find(x => x.id === activeId); if (!c) return;
+  document.getElementById('d-title').textContent = c.name;
+  document.getElementById('d-avatar').textContent = initials(c.name);
+  document.getElementById('d-name').textContent = c.name;
+  document.getElementById('d-meta').textContent = [c.phone, c.note].filter(Boolean).join(' · ') || ' ';
+  const bal = getBalance(c);
+  const el = document.getElementById('d-bal');
+  el.textContent = fmt(bal);
+  el.className = 'detail-bal-val ' + (bal > 0 ? 'red' : bal < 0 ? 'green' : 'muted');
+  const txList = document.getElementById('tx-list');
+  const txs = [...(c.transactions||[])].reverse();
+  if (!txs.length) { txList.innerHTML = '<div class="empty"><div class="empty-icon">📋</div>Henüz hareket yok.</div>'; return; }
+  txList.innerHTML = txs.map(t => `
+    <div class="tx-item">
+      <div class="tx-icon ${t.type}">${t.type==='borc'?'📤':'📥'}</div>
+      <div class="tx-body">
+        <div class="tx-desc">${t.desc || (t.type==='borc'?'Borç':'Tahsilat')}</div>
+        <div class="tx-date">${t.date}</div>
+      </div>
+      <div class="tx-amt ${t.type}">${t.type==='borc'?'+':'-'}${fmt(t.amount)}</div>
+    </div>`).join('');
+}
+
+function setTab(tab, update = true) {
+  activeTab = tab;
+  document.getElementById('tab-borc').className = 'tab ' + (tab==='borc' ? 'active borc' : '');
+  document.getElementById('tab-tahsilat').className = 'tab ' + (tab==='tahsilat' ? 'active tahsilat' : '');
+  document.getElementById('tx-btn').textContent = tab === 'borc' ? 'Borç Ekle' : 'Tahsilat Ekle';
+}
+
+function addTx() {
+  const amount = parseFloat(document.getElementById('t-amount').value);
+  const desc = document.getElementById('t-desc').value.trim();
+  if (!amount || amount <= 0) { alert('Geçerli bir tutar girin.'); return; }
+  const c = customers.find(x => x.id === activeId); if (!c) return;
+  c.transactions.push({ type: activeTab, amount, desc, date: nowStr() });
+  saveAll();
+  document.getElementById('t-amount').value = '';
+  document.getElementById('t-desc').value = '';
+  renderDetail();
+  renderHome();
+}
+
+function deleteCustomer() {
+  if (!confirm('Bu müşteriyi tüm hareketleriyle silmek istediğinizden emin misiniz?')) return;
+  customers = customers.filter(x => x.id !== activeId);
+  saveAll(); renderHome(); goBack();
+}
+
+// ── PDF ────────────────────────────────────────────────────────────────
+function safe(s) {
+  return (s||'').replace(/[^\x00-\x7E]/g, c => ({'ş':'s','Ş':'S','ı':'i','İ':'I','ğ':'g','Ğ':'G','ü':'u','Ü':'U','ö':'o','Ö':'O','ç':'c','Ç':'C','₺':'TL','→':'-','•':'-'}[c]||'?'));
+}
+
+function buildPdf(custs, title) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+  const W = 210, M = 14;
+  let y = M;
+
+  // Header
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, W, 26, 'F');
+  doc.setFillColor(56, 189, 248);
+  doc.rect(0, 24, W, 2, 'F');
+  doc.setTextColor(241, 245, 249);
+  doc.setFontSize(15); doc.setFont('helvetica','bold');
+  doc.text(safe(title), M, 17);
+  doc.setFontSize(9); doc.setFont('helvetica','normal');
+  doc.setTextColor(148, 163, 184);
+  doc.text('Olusturulma: ' + nowStr(), W - M, 17, { align:'right' });
+  y = 34;
+
+  custs.forEach(c => {
+    const bal = getBalance(c);
+    const txs = c.transactions || [];
+    const rowH = 10 + (txs.length ? txs.length * 6 + 10 : 8);
+    if (y + rowH > 275) { doc.addPage(); y = M; }
+
+    // Customer header
+    doc.setFillColor(30, 41, 59);
+    doc.roundedRect(M, y, W - 2*M, 10, 2, 2, 'F');
+    doc.setTextColor(241, 245, 249);
+    doc.setFontSize(11); doc.setFont('helvetica','bold');
+    doc.text(safe(c.name), M+4, y+7);
+    if (c.note || c.phone) {
+      doc.setFontSize(8); doc.setFont('helvetica','normal');
+      doc.setTextColor(148, 163, 184);
+      doc.text(safe([c.phone, c.note].filter(Boolean).join(' | ')), M+4, y+7);
+      // right-align balance
+    }
+    const balStr = (bal >= 0 ? '+' : '-') + 'TL ' + Math.abs(bal).toFixed(2);
+    doc.setFontSize(10); doc.setFont('helvetica','bold');
+    doc.setTextColor(bal > 0 ? 248 : 74, bal > 0 ? 113 : 222, bal > 0 ? 113 : 128);
+    doc.text(safe(balStr), W - M - 3, y+7, { align:'right' });
+    y += 12;
+
+    if (!txs.length) {
+      doc.setFontSize(8); doc.setFont('helvetica','normal'); doc.setTextColor(148,163,184);
+      doc.text('Hareket yok.', M+4, y); y += 8;
+    } else {
+      // Column headers
+      doc.setFontSize(8); doc.setFont('helvetica','bold'); doc.setTextColor(100,116,139);
+      doc.text('TARIH', M+3, y);
+      doc.text('ACIKLAMA', M+35, y);
+      doc.text('TUR', M+115, y);
+      doc.text('TUTAR', W-M-3, y, { align:'right' });
+      y += 1;
+      doc.setDrawColor(51,65,85); doc.setLineWidth(0.3);
+      doc.line(M, y, W-M, y); y += 4;
+
+      txs.forEach(t => {
+        if (y > 278) { doc.addPage(); y = M; }
+        doc.setFontSize(8); doc.setFont('helvetica','normal'); doc.setTextColor(148,163,184);
+        doc.text(safe(t.date), M+3, y);
+        doc.setTextColor(203,213,225);
+        const dsc = safe(t.desc || '-').substring(0,42);
+        doc.text(dsc, M+35, y);
+        doc.setTextColor(t.type==='borc'?248:74, t.type==='borc'?113:222, t.type==='borc'?113:128);
+        doc.text(t.type==='borc'?'Borc':'Tahsilat', M+115, y);
+        doc.text((t.type==='borc'?'+':'-')+'TL '+t.amount.toFixed(2), W-M-3, y, { align:'right' });
+        y += 6;
+      });
+    }
+    doc.setDrawColor(30,41,59); doc.setLineWidth(0.5);
+    doc.line(M, y, W-M, y); y += 6;
+  });
+
+  doc.setFontSize(8); doc.setTextColor(71,85,105);
+  doc.text('Bu ekstre Borc Takip uygulamasi tarafindan otomatik olusturulmustur.', W/2, 289, { align:'center' });
+  return doc;
+}
+
+function exportSinglePdf() {
+  const c = customers.find(x => x.id === activeId); if (!c) return;
+  buildPdf([c], c.name + ' - Hesap Ekstresi').save(safe(c.name).replace(/\s+/g,'_') + '_ekstre.pdf');
+}
+
+function exportAllPdf() {
+  if (!customers.length) { alert('Hiç müşteri yok.'); return; }
+  buildPdf(customers, 'Tum Musteriler - Hesap Ekstresi').save('musteri_ekstre_' + new Date().toLocaleDateString('tr-TR').replace(/\./g,'-') + '.pdf');
+}
+
+// ── Install Prompt ────────────────────────────────────────────────────
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); deferredPrompt = e;
+  const banner = document.getElementById('install-banner');
+  banner.style.display = 'block';
+  document.getElementById('install-ok').onclick = async () => {
+    banner.style.display = 'none';
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+  };
+});
+
+// ── Init ─────────────────────────────────────────────────────────────
+openDB().then(() => loadAll()).then(() => renderHome());
+
+// Register service worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
